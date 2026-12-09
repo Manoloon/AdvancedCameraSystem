@@ -157,18 +157,24 @@ private:
 
 	void InternalRemoveOneTimeCameraMode(const UOneTimeCameraMode* OneTimeCameraMode);
 	void UpdateCameraSettings(const FCameraConfig& NewCameraConfig);
-	void ChangeCurrentModifiers(UPermanentCameraMode* NewCameraSettings);
+	
 	
 	void AddFOV(const float Value);
 	void SubFOV(const float Value);
 	void UpdateCameraFOV(float DeltaTime);
 	float GetCameraToPawnDistSquared() const;
+	void PermanentCM_ChangeCurrentModifiers(UPermanentCameraMode* NewCameraSettings);
+	void PermanentCM_DisableCameraModifiers();
+	// TODO : Create an enableModifiers for PCM
 	
-	void OneTimeCamera_ApplyCurrentModifiers(const UOneTimeCameraMode* NewCameraSettings);
+	void OneTimeCamera_ApplyCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
+	void OneTimeCamera_DisableModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
+	// TODO : Create an enableModifiers for OTCM
+	void OneTimeCamera_RemoveCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
 	bool OneTimeCamera_IsInTheWaitingList(const UOneTimeCameraMode* OneTimeCameraMode) const;
 	void OneTimeCamera_InsertInWaitingList(const UOneTimeCameraMode* NewOTCM);
 	void OneTimeCamera_ApplyTheOtherCamInList();
-	void OneTimeCamera_ApplyFromThewatingList();
+	void OneTimeCamera_ApplyFromTheWatingList();
 	bool OneTimeCamera_MoveAllAppliedToWaitingList();
 	void OneTimeCamera_AddToRemoveDelegate(const UOneTimeCameraMode* OneTimeCameraMode);
 	UFUNCTION()
@@ -177,7 +183,7 @@ private:
 	UPROPERTY(EditAnywhere, Category = Settings)
 	TEnumAsByte<ECollisionChannel> LostOfSightProbeChannel = ECC_Camera;
 	UPROPERTY()
-	UPermanentCameraMode* CurrentCameraModeSettings;
+	UPermanentCameraMode* CurrentPermanentCameraMode;
 	UPROPERTY()
 	TMap<uint32, const UOneTimeCameraMode*> OneTimeCameraModesApplied;
 	UPROPERTY()

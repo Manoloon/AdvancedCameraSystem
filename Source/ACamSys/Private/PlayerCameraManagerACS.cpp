@@ -33,11 +33,11 @@ UPermanentCameraMode* APlayerCameraManagerACS::GetCurrentCameraModeSettings() co
 			GEngine->AddOnScreenDebugMessage(-1, 10.0f, FColor::Orange,
 			                                 FString::Printf(
 				                                 TEXT("Current Camera mode : %s"),
-				                                 *CurrentCameraModeSettings->GetName()));
+				                                 *CurrentPermanentCameraMode->GetName()));
 		}
 	}
 #endif
-	return CurrentCameraModeSettings;
+	return CurrentPermanentCameraMode;
 }
 
 void APlayerCameraManagerACS::ApplyCameraModeSettingsByClass(
@@ -100,12 +100,13 @@ void APlayerCameraManagerACS::ApplyOneTimeCameraMode(const UOneTimeCameraMode* O
 {
 	if (!GetOwningPlayerController()->IsLocalController() || !IsValid(OneTimeCameraMode))
 	{
-		UE_LOG(LogACS,Warning,TEXT("Apply OTCM : Not Local Controller or OneTimeCameraMode invalid"));
+		UE_LOG(LogACS, Warning, TEXT("Apply OTCM : Not Local Controller or OneTimeCameraMode invalid"));
 		return;
 	}
 	if (IsOneTimeCameraModeApplied(OneTimeCameraMode))
 	{
-		UE_LOG(LogACS,Warning,TEXT("Apply OTCM %s : OneTimeCameraMode is already applied"),*OneTimeCameraMode->GetName());
+		UE_LOG(LogACS, Warning, TEXT("Apply OTCM %s : OneTimeCameraMode is already applied"),
+		       *OneTimeCameraMode->GetName());
 		return;
 	}
 	if (OneTimeCameraMode->Priority >= CurrentPriority)
@@ -122,7 +123,7 @@ void APlayerCameraManagerACS::ApplyOneTimeCameraMode(const UOneTimeCameraMode* O
 		Internal_ApplyOneTimeCameraMode(OneTimeCameraMode);
 		return;
 	}
-	
+
 	if (!OneTimeCameraModesApplied.IsEmpty())
 	{
 		OneTimeCamera_InsertInWaitingList(OneTimeCameraMode);
@@ -148,8 +149,8 @@ void APlayerCameraManagerACS::RemoveOneTimeCameraMode(const UOneTimeCameraMode* 
 	{
 #if !UE_BUILD_SHIPPING
 		DebugCameraModeType(OneTimeCameraMode, true);
-		UE_LOG(LogACS,Warning,TEXT("Remove OTCM : %s, %d"),
-			*OneTimeCameraMode->GetName(),OneTimeCameraMode->Priority);
+		UE_LOG(LogACS, Warning, TEXT("Remove OTCM : %s, %d"),
+		       *OneTimeCameraMode->GetName(), OneTimeCameraMode->Priority);
 #endif
 		InternalRemoveOneTimeCameraMode(OneTimeCameraMode);
 	}
@@ -172,7 +173,7 @@ void APlayerCameraManagerACS::SetSpringArmLength(const float NewLength) const
 		return;
 	}
 	CurrentSpringArm->ChangeSpringArmLength(NewLength,
-	                                        CurrentCameraModeSettings->CameraConfig.SpringArmSettings.
+	                                        CurrentPermanentCameraMode->CameraConfig.SpringArmSettings.
 	                                                                   LengthTransitionSpeed);
 }
 
@@ -265,7 +266,7 @@ void APlayerCameraManagerACS::AssignViewTarget(AActor* NewTarget, FTViewTarget& 
 	OneTimeCameraModesApplied.Reset();
 	OneTimeWaitingList.Empty();
 	OneTimeRemoveHandlers.Reset();
-	
+
 	CurrentSpringArm = NewTarget->FindComponentByClass<USpringArmComponentACS>();
 	if (CurrentSpringArm)
 	{
@@ -327,8 +328,8 @@ void APlayerCameraManagerACS::Internal_ApplyPermanentCameraMode(UPermanentCamera
 
 	TargetFOV = CurrentModeConfig.FOVSettings.FOV;
 	UpdateCameraSettings(CurrentModeConfig);
-	ChangeCurrentModifiers(NewPermanentMode);
-	CurrentCameraModeSettings = NewPermanentMode;
+	PermanentCM_ChangeCurrentModifiers(NewPermanentMode);
+	CurrentPermanentCameraMode = NewPermanentMode;
 }
 
 void APlayerCameraManagerACS::Internal_ApplyOneTimeCameraMode(const UOneTimeCameraMode* OneTimeCameraMode)
@@ -345,15 +346,9 @@ void APlayerCameraManagerACS::Internal_ApplyOneTimeCameraMode(const UOneTimeCame
 			CurrentSpringArm->ChangeSpringArmLength(CurrentConfig.SpringArmSettings.NewLength,
 			                                        CurrentConfig.SpringArmSettings.LengthTransitionSpeed);
 		}
-		if (!ModifierList.IsEmpty() && OneTimeCameraMode->bCameraModifierDisable)
+		if (OneTimeCameraMode->bCameraModifierDisable)
 		{
-			for (const TObjectPtr<UCameraModifier>& NewModifier : ModifierList)
-			{
-				if (CurrentCameraModeSettings->CameraModifiersToApply.Contains(NewModifier.GetClass()))
-				{
-					NewModifier->DisableModifier(true);
-				}
-			}
+			PermanentCM_DisableCameraModifiers();
 		}
 	}
 	else
@@ -380,31 +375,12 @@ void APlayerCameraManagerACS::Internal_ApplyOneTimeCameraMode(const UOneTimeCame
 
 void APlayerCameraManagerACS::InternalRemoveOneTimeCameraMode(const UOneTimeCameraMode* OneTimeCameraMode)
 {
-	const FCameraConfig& CurrentModeConfig = CurrentCameraModeSettings->CameraConfig;
+	const FCameraConfig& CurrentModeConfig = CurrentPermanentCameraMode->CameraConfig;
 	const FCameraConfig& CurrentOneTimeCMConfig = OneTimeCameraMode->CameraConfig;
 	OneTimeCameraModesApplied.FindAndRemoveChecked(OneTimeCameraMode->GetUniqueID());
-	if (!ModifierList.IsEmpty())
-	{
-		TSet<UCameraModifier*> ToBeRemove;
-		for (auto NewModifier : ModifierList)
-		{
-			if (OneTimeCameraMode->CameraModifiersToApply.Contains(NewModifier.GetClass()))
-			{
-				ToBeRemove.Add(NewModifier);
-			}
-			else if (OneTimeCameraMode->bCameraModifierDisable)
-			{
-				NewModifier->EnableModifier();
-			}
-		}
-		for (const auto& Modifier : ToBeRemove)
-		{
-#if !UE_BUILD_SHIPPING
-			DebugCameraModifiers(Modifier, true);
-#endif
-			RemoveCameraModifier(Modifier);
-		}
-	}
+
+	OneTimeCamera_RemoveCurrentModifiers(OneTimeCameraMode);
+
 	TargetFOV = CurrentModeConfig.FOVSettings.FOV;
 	if (CurrentSpringArm)
 	{
@@ -422,7 +398,7 @@ void APlayerCameraManagerACS::InternalRemoveOneTimeCameraMode(const UOneTimeCame
 		CurrentPriority = 0;
 		if (!OneTimeWaitingList.IsEmpty())
 		{
-			OneTimeCamera_ApplyFromThewatingList();
+			OneTimeCamera_ApplyFromTheWatingList();
 		}
 	}
 	else
@@ -501,17 +477,17 @@ void APlayerCameraManagerACS::UpdateCameraSettings(const FCameraConfig& NewCamer
 	CurrentCamera->PostProcessSettings = NewCameraConfig.CamPostProcessSettings;
 }
 
-void APlayerCameraManagerACS::ChangeCurrentModifiers(UPermanentCameraMode* NewCameraSettings)
+void APlayerCameraManagerACS::PermanentCM_ChangeCurrentModifiers(UPermanentCameraMode* NewCameraSettings)
 {
 	// need to know that the currentCameraModeSettings has been used before.
 	// this is invalid when play begins.
-	if (CurrentCameraModeSettings != nullptr && !CurrentCameraModeSettings->CameraModifiersToApply.IsEmpty())
+	if (CurrentPermanentCameraMode != nullptr && !CurrentPermanentCameraMode->CameraModifiersToApply.IsEmpty())
 	{
 		// Remove ald Camera Modifiers
 		TSet<UCameraModifier*> ToBeRemove;
 		for (const TObjectPtr<UCameraModifier>& Modifier : ModifierList)
 		{
-			if (CurrentCameraModeSettings->CameraModifiersToApply.Contains(Modifier.GetClass()))
+			if (CurrentPermanentCameraMode->CameraModifiersToApply.Contains(Modifier.GetClass()))
 			{
 				ToBeRemove.Add(Modifier);
 			}
@@ -534,20 +510,58 @@ void APlayerCameraManagerACS::ChangeCurrentModifiers(UPermanentCameraMode* NewCa
 	}
 }
 
-void APlayerCameraManagerACS::OneTimeCamera_ApplyCurrentModifiers(const UOneTimeCameraMode* NewCameraSettings)
+void APlayerCameraManagerACS::OneTimeCamera_ApplyCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode)
 {
 	// need to know that the currentCameraModeSettings has been used before.
 	// this is invalid when play begins.
-	if (NewCameraSettings->CameraModifiersToApply.IsEmpty())
+	if (OneTimeCameraMode->CameraModifiersToApply.IsEmpty())
 	{
 		return;
 	}
-	for (const auto& NewModifier : NewCameraSettings->CameraModifiersToApply)
+	for (const auto& NewModifier : OneTimeCameraMode->CameraModifiersToApply)
 	{
+		auto newCameraModifier = AddNewCameraModifier(NewModifier);
 #if !UE_BUILD_SHIPPING
-		DebugCameraModifiers(NewModifier.GetDefaultObject());
+		DebugCameraModifiers(newCameraModifier);
 #endif
-		AddNewCameraModifier(NewModifier);
+	}
+}
+
+void APlayerCameraManagerACS::OneTimeCamera_DisableModifiers(const UOneTimeCameraMode* OneTimeCameraMode)
+{
+	if (ModifierList.IsEmpty()) return;
+	for (const TObjectPtr<UCameraModifier>& NewModifier : ModifierList)
+	{
+		if (OneTimeCameraMode->CameraModifiersToApply.Contains(NewModifier.GetClass()))
+		{
+			NewModifier->DisableModifier(true);
+		}
+	}
+}
+
+void APlayerCameraManagerACS::OneTimeCamera_RemoveCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode)
+{
+	if (!ModifierList.IsEmpty())
+	{
+		TSet<UCameraModifier*> ToBeRemove;
+		for (auto NewModifier : ModifierList)
+		{
+			if (OneTimeCameraMode->CameraModifiersToApply.Contains(NewModifier.GetClass()))
+			{
+				ToBeRemove.Add(NewModifier);
+			}
+			else if (OneTimeCameraMode->bCameraModifierDisable)
+			{
+				NewModifier->EnableModifier();
+			}
+		}
+		for (const auto& Modifier : ToBeRemove)
+		{
+#if !UE_BUILD_SHIPPING
+			DebugCameraModifiers(Modifier, true);
+#endif
+			RemoveCameraModifier(Modifier);
+		}
 	}
 }
 
@@ -577,6 +591,18 @@ float APlayerCameraManagerACS::GetCameraToPawnDistSquared() const
 	return FVector::DistSquared(GetCameraLocation(), GetViewTarget()->GetActorLocation());
 }
 
+void APlayerCameraManagerACS::PermanentCM_DisableCameraModifiers()
+{
+	if (ModifierList.IsEmpty()) return;
+	for (const TObjectPtr<UCameraModifier>& NewModifier : ModifierList)
+	{
+		if (CurrentPermanentCameraMode->CameraModifiersToApply.Contains(NewModifier.GetClass()))
+		{
+			NewModifier->DisableModifier(true);
+		}
+	}
+}
+
 bool APlayerCameraManagerACS::OneTimeCamera_IsInTheWaitingList(const UOneTimeCameraMode* OneTimeCameraMode) const
 {
 	if (OneTimeWaitingList.IsEmpty())
@@ -585,12 +611,12 @@ bool APlayerCameraManagerACS::OneTimeCamera_IsInTheWaitingList(const UOneTimeCam
 	}
 	const bool Found = OneTimeWaitingList.ContainsByPredicate([&](const UOneTimeCameraMode* Item)
 	{
-	return Item && Item->GetUniqueID() == OneTimeCameraMode->GetUniqueID();
+		return Item && Item->GetUniqueID() == OneTimeCameraMode->GetUniqueID();
 	});
 	return Found;
 }
 
-void APlayerCameraManagerACS::OneTimeCamera_ApplyFromThewatingList()
+void APlayerCameraManagerACS::OneTimeCamera_ApplyFromTheWatingList()
 {
 	int NewPriority = OneTimeWaitingList[0]->Priority;
 	if (CurrentPriority > NewPriority)
@@ -605,7 +631,7 @@ void APlayerCameraManagerACS::OneTimeCamera_ApplyFromThewatingList()
 		if (ACSCvars::ACSDebug)
 		{
 			UE_LOG(LogACS, Warning, TEXT("TO APPly next OTCM %s, with priority : %d"), *CurrentOneTime->GetName(),
-				   CurrentOneTime->Priority);
+			       CurrentOneTime->Priority);
 		}
 		DebugCameraModeType(CurrentOneTime);
 #endif
@@ -613,6 +639,7 @@ void APlayerCameraManagerACS::OneTimeCamera_ApplyFromThewatingList()
 	CurrentPriority = NewPriority;
 	OneTimeWaitingList.Empty();
 }
+
 // TODO : ver esto 
 bool APlayerCameraManagerACS::OneTimeCamera_MoveAllAppliedToWaitingList()
 {
@@ -620,7 +647,7 @@ bool APlayerCameraManagerACS::OneTimeCamera_MoveAllAppliedToWaitingList()
 	{
 		return false;
 	}
-	for (auto It = OneTimeCameraModesApplied.CreateIterator();It;++It)
+	for (auto It = OneTimeCameraModesApplied.CreateIterator(); It; ++It)
 	{
 		const UOneTimeCameraMode* Current = It.Value();
 		if (!IsValid(Current))
@@ -628,6 +655,7 @@ bool APlayerCameraManagerACS::OneTimeCamera_MoveAllAppliedToWaitingList()
 			continue;
 		}
 		// move applied to waiting list
+		OneTimeCamera_RemoveCurrentModifiers(Current);
 		OneTimeCamera_InsertInWaitingList(Current);
 		if (Current->Priority < CurrentPriority)
 		{
@@ -662,7 +690,7 @@ void APlayerCameraManagerACS::OneTimeCamera_AddToRemoveDelegate(const UOneTimeCa
 	{
 		FTimerHandle& TimerHandle = OneTimeRemoveHandlers.FindOrAdd(OneTimeCameraMode->GetUniqueID());
 		FTimerDelegate RemoveDelegate;
-		
+
 		RemoveDelegate.BindUObject(this, &ThisClass::RemoveOneTimeCameraMode, OneTimeCameraMode);
 		GetWorldTimerManager().SetTimer(TimerHandle, RemoveDelegate, OneTimeCameraMode->EffectDuration, false);
 	}
@@ -681,7 +709,8 @@ void APlayerCameraManagerACS::OneTimeCamera_InsertInWaitingList(const UOneTimeCa
 		});
 		if (!bIsUnique)
 		{
-			UE_LOG(LogACS,Warning,TEXT("CanInsertInWaitingList : One time camera mode IS already in the waitingList"));
+			UE_LOG(LogACS, Warning,
+			       TEXT("CanInsertInWaitingList : One time camera mode IS already in the waitingList"));
 			return;
 		}
 		if (NewPriority == WaiterPriority)
@@ -706,7 +735,7 @@ void APlayerCameraManagerACS::OneTimeCamera_InsertInWaitingList(const UOneTimeCa
 
 void APlayerCameraManagerACS::OneTimeCamera_ApplyTheOtherCamInList()
 {
-	for (auto It = OneTimeCameraModesApplied.CreateIterator();It;++It)
+	for (auto It = OneTimeCameraModesApplied.CreateIterator(); It; ++It)
 	{
 		const UOneTimeCameraMode* Current = It.Value();
 		if (!IsValid(Current))
@@ -765,16 +794,16 @@ void APlayerCameraManagerACS::PrintAllOneTimeCamera() const
 	{
 		for (const auto& Otcm : OneTimeWaitingList)
 		{
-			GEngine->AddOnScreenDebugMessage(key++, 
-										0.0f, 
-										FColor::Green,
-							 FString::Printf(TEXT("%s | id: %d | priority: %d"), 
-							 				*Otcm->GetName(), Otcm->GetUniqueID(), Otcm->Priority));
+			GEngine->AddOnScreenDebugMessage(key++,
+			                                 0.0f,
+			                                 FColor::Green,
+			                                 FString::Printf(TEXT("%s | id: %d | priority: %d"),
+			                                                 *Otcm->GetName(), Otcm->GetUniqueID(), Otcm->Priority));
 		}
-		GEngine->AddOnScreenDebugMessage(key, 
-								0.0f, 
-								FColor::Green,
-						 FString::Printf(TEXT("One Time CM Waiting List :")));
+		GEngine->AddOnScreenDebugMessage(key,
+		                                 0.0f,
+		                                 FColor::Green,
+		                                 FString::Printf(TEXT("One Time CM Waiting List :")));
 	}
 	key = 200;
 	if (!OneTimeCameraModesApplied.IsEmpty())
@@ -782,13 +811,15 @@ void APlayerCameraManagerACS::PrintAllOneTimeCamera() const
 		for (const auto Otcm : OneTimeCameraModesApplied)
 		{
 			GEngine->AddOnScreenDebugMessage(key++, 0.0f, FColor::Orange,
-											 FString::Printf(TEXT("%s | id: %d | priority: %d"), *Otcm.Value->GetName(), Otcm.Value->GetUniqueID(), Otcm.Value->Priority));
+			                                 FString::Printf(
+				                                 TEXT("%s | id: %d | priority: %d"), *Otcm.Value->GetName(),
+				                                 Otcm.Value->GetUniqueID(), Otcm.Value->Priority));
 		}
 		GEngine->AddOnScreenDebugMessage(key, 0.0f, FColor::Orange,
-								 FString::Printf(TEXT("One Time CM Applied :")));
+		                                 FString::Printf(TEXT("One Time CM Applied :")));
 	}
 	GEngine->AddOnScreenDebugMessage(300, 0.0f, FColor::Magenta,
-								 FString::Printf(TEXT("Current Priority : %d"),CurrentPriority));
+	                                 FString::Printf(TEXT("Current Priority : %d"), CurrentPriority));
 }
 
 void APlayerCameraManagerACS::DebugAndPrintCameraSettings() const
