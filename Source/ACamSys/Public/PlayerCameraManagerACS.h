@@ -163,20 +163,20 @@ private:
 	void SubFOV(const float Value);
 	void UpdateCameraFOV(float DeltaTime);
 	float GetCameraToPawnDistSquared() const;
-	void PermanentCM_ChangeCurrentModifiers(UPermanentCameraMode* NewCameraSettings);
-	void PermanentCM_DisableCameraModifiers();
+	void PCM_ChangeCurrentModifiers(const UPermanentCameraMode* NewPermanentCameraMode);
+	void PCM_DisableCameraModifiers();
 	// TODO : Create an enableModifiers for PCM
 	
-	void OneTimeCamera_ApplyCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
-	void OneTimeCamera_DisableModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
+	void OTCM_ApplyCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
+	void OTCM_DisableModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
 	// TODO : Create an enableModifiers for OTCM
-	void OneTimeCamera_RemoveCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
-	bool OneTimeCamera_IsInTheWaitingList(const UOneTimeCameraMode* OneTimeCameraMode) const;
-	void OneTimeCamera_InsertInWaitingList(const UOneTimeCameraMode* NewOTCM);
-	void OneTimeCamera_ApplyTheOtherCamInList();
-	void OneTimeCamera_ApplyFromTheWatingList();
-	bool OneTimeCamera_MoveAllAppliedToWaitingList();
-	void OneTimeCamera_AddToRemoveDelegate(const UOneTimeCameraMode* OneTimeCameraMode);
+	void OTCM_RemoveCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
+	bool OTCM_IsInTheWaitingList(const UOneTimeCameraMode* OneTimeCameraMode) const;
+	void OTCM_InsertInWaitingList(const UOneTimeCameraMode* NewOTCM);
+	void OTCM_ApplyTheOtherCamInList();
+	void OTCM_ApplyFromTheWatingList();
+	bool OTCM_MoveAllAppliedToWaitingList();
+	void OTCM_AddToRemoveDelegate(const UOneTimeCameraMode* OneTimeCameraMode);
 	UFUNCTION()
 	void CalculateDitherEffect();
 	

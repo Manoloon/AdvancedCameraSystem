@@ -114,7 +114,7 @@ void APlayerCameraManagerACS::ApplyOneTimeCameraMode(const UOneTimeCameraMode* O
 		if (OneTimeCameraMode->Priority > CurrentPriority)
 		{
 			// Need to add to the waiting list the one times modes that have been apply as current.
-			OneTimeCamera_MoveAllAppliedToWaitingList();
+			OTCM_MoveAllAppliedToWaitingList();
 		}
 		CurrentPriority = OneTimeCameraMode->Priority;
 #if !UE_BUILD_SHIPPING
@@ -126,7 +126,7 @@ void APlayerCameraManagerACS::ApplyOneTimeCameraMode(const UOneTimeCameraMode* O
 
 	if (!OneTimeCameraModesApplied.IsEmpty())
 	{
-		OneTimeCamera_InsertInWaitingList(OneTimeCameraMode);
+		OTCM_InsertInWaitingList(OneTimeCameraMode);
 	}
 }
 
@@ -136,7 +136,7 @@ void APlayerCameraManagerACS::RemoveOneTimeCameraMode(const UOneTimeCameraMode* 
 	{
 		return;
 	}
-	if (OneTimeCamera_IsInTheWaitingList(OneTimeCameraMode))
+	if (OTCM_IsInTheWaitingList(OneTimeCameraMode))
 	{
 		if (OneTimeCameraMode->EffectDuration > 0.0f)
 		{
@@ -328,7 +328,7 @@ void APlayerCameraManagerACS::Internal_ApplyPermanentCameraMode(UPermanentCamera
 
 	TargetFOV = CurrentModeConfig.FOVSettings.FOV;
 	UpdateCameraSettings(CurrentModeConfig);
-	PermanentCM_ChangeCurrentModifiers(NewPermanentMode);
+	PCM_ChangeCurrentModifiers(NewPermanentMode);
 	CurrentPermanentCameraMode = NewPermanentMode;
 }
 
@@ -348,7 +348,7 @@ void APlayerCameraManagerACS::Internal_ApplyOneTimeCameraMode(const UOneTimeCame
 		}
 		if (OneTimeCameraMode->bCameraModifierDisable)
 		{
-			PermanentCM_DisableCameraModifiers();
+			PCM_DisableCameraModifiers();
 		}
 	}
 	else
@@ -368,8 +368,8 @@ void APlayerCameraManagerACS::Internal_ApplyOneTimeCameraMode(const UOneTimeCame
 	}
 	OneTimeCameraModesApplied.Add(OneTimeCameraMode->GetUniqueID(), OneTimeCameraMode);
 
-	OneTimeCamera_AddToRemoveDelegate(OneTimeCameraMode);
-	OneTimeCamera_ApplyCurrentModifiers(OneTimeCameraMode);
+	OTCM_AddToRemoveDelegate(OneTimeCameraMode);
+	OTCM_ApplyCurrentModifiers(OneTimeCameraMode);
 	UpdateCameraSettings(CurrentConfig);
 }
 
@@ -379,7 +379,7 @@ void APlayerCameraManagerACS::InternalRemoveOneTimeCameraMode(const UOneTimeCame
 	const FCameraConfig& CurrentOneTimeCMConfig = OneTimeCameraMode->CameraConfig;
 	OneTimeCameraModesApplied.FindAndRemoveChecked(OneTimeCameraMode->GetUniqueID());
 
-	OneTimeCamera_RemoveCurrentModifiers(OneTimeCameraMode);
+	OTCM_RemoveCurrentModifiers(OneTimeCameraMode);
 
 	TargetFOV = CurrentModeConfig.FOVSettings.FOV;
 	if (CurrentSpringArm)
@@ -398,12 +398,12 @@ void APlayerCameraManagerACS::InternalRemoveOneTimeCameraMode(const UOneTimeCame
 		CurrentPriority = 0;
 		if (!OneTimeWaitingList.IsEmpty())
 		{
-			OneTimeCamera_ApplyFromTheWatingList();
+			OTCM_ApplyFromTheWatingList();
 		}
 	}
 	else
 	{
-		OneTimeCamera_ApplyTheOtherCamInList();
+		OTCM_ApplyTheOtherCamInList();
 	}
 }
 
@@ -477,7 +477,7 @@ void APlayerCameraManagerACS::UpdateCameraSettings(const FCameraConfig& NewCamer
 	CurrentCamera->PostProcessSettings = NewCameraConfig.CamPostProcessSettings;
 }
 
-void APlayerCameraManagerACS::PermanentCM_ChangeCurrentModifiers(UPermanentCameraMode* NewCameraSettings)
+void APlayerCameraManagerACS::PCM_ChangeCurrentModifiers(const UPermanentCameraMode* NewPermanentCameraMode)
 {
 	// need to know that the currentCameraModeSettings has been used before.
 	// this is invalid when play begins.
@@ -501,7 +501,7 @@ void APlayerCameraManagerACS::PermanentCM_ChangeCurrentModifiers(UPermanentCamer
 		}
 	}
 	// Add new camera modifiers
-	for (const auto& NewModifier : NewCameraSettings->CameraModifiersToApply)
+	for (const auto& NewModifier : NewPermanentCameraMode->CameraModifiersToApply)
 	{
 #if !UE_BUILD_SHIPPING
 		DebugCameraModifiers(NewModifier.GetDefaultObject());
@@ -510,7 +510,7 @@ void APlayerCameraManagerACS::PermanentCM_ChangeCurrentModifiers(UPermanentCamer
 	}
 }
 
-void APlayerCameraManagerACS::OneTimeCamera_ApplyCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode)
+void APlayerCameraManagerACS::OTCM_ApplyCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode)
 {
 	// need to know that the currentCameraModeSettings has been used before.
 	// this is invalid when play begins.
@@ -527,7 +527,7 @@ void APlayerCameraManagerACS::OneTimeCamera_ApplyCurrentModifiers(const UOneTime
 	}
 }
 
-void APlayerCameraManagerACS::OneTimeCamera_DisableModifiers(const UOneTimeCameraMode* OneTimeCameraMode)
+void APlayerCameraManagerACS::OTCM_DisableModifiers(const UOneTimeCameraMode* OneTimeCameraMode)
 {
 	if (ModifierList.IsEmpty()) return;
 	for (const TObjectPtr<UCameraModifier>& NewModifier : ModifierList)
@@ -539,7 +539,7 @@ void APlayerCameraManagerACS::OneTimeCamera_DisableModifiers(const UOneTimeCamer
 	}
 }
 
-void APlayerCameraManagerACS::OneTimeCamera_RemoveCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode)
+void APlayerCameraManagerACS::OTCM_RemoveCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode)
 {
 	if (!ModifierList.IsEmpty())
 	{
@@ -591,7 +591,7 @@ float APlayerCameraManagerACS::GetCameraToPawnDistSquared() const
 	return FVector::DistSquared(GetCameraLocation(), GetViewTarget()->GetActorLocation());
 }
 
-void APlayerCameraManagerACS::PermanentCM_DisableCameraModifiers()
+void APlayerCameraManagerACS::PCM_DisableCameraModifiers()
 {
 	if (ModifierList.IsEmpty()) return;
 	for (const TObjectPtr<UCameraModifier>& NewModifier : ModifierList)
@@ -603,7 +603,7 @@ void APlayerCameraManagerACS::PermanentCM_DisableCameraModifiers()
 	}
 }
 
-bool APlayerCameraManagerACS::OneTimeCamera_IsInTheWaitingList(const UOneTimeCameraMode* OneTimeCameraMode) const
+bool APlayerCameraManagerACS::OTCM_IsInTheWaitingList(const UOneTimeCameraMode* OneTimeCameraMode) const
 {
 	if (OneTimeWaitingList.IsEmpty())
 	{
@@ -616,7 +616,7 @@ bool APlayerCameraManagerACS::OneTimeCamera_IsInTheWaitingList(const UOneTimeCam
 	return Found;
 }
 
-void APlayerCameraManagerACS::OneTimeCamera_ApplyFromTheWatingList()
+void APlayerCameraManagerACS::OTCM_ApplyFromTheWatingList()
 {
 	int NewPriority = OneTimeWaitingList[0]->Priority;
 	if (CurrentPriority > NewPriority)
@@ -641,7 +641,7 @@ void APlayerCameraManagerACS::OneTimeCamera_ApplyFromTheWatingList()
 }
 
 // TODO : ver esto 
-bool APlayerCameraManagerACS::OneTimeCamera_MoveAllAppliedToWaitingList()
+bool APlayerCameraManagerACS::OTCM_MoveAllAppliedToWaitingList()
 {
 	if (OneTimeCameraModesApplied.IsEmpty())
 	{
@@ -655,8 +655,8 @@ bool APlayerCameraManagerACS::OneTimeCamera_MoveAllAppliedToWaitingList()
 			continue;
 		}
 		// move applied to waiting list
-		OneTimeCamera_RemoveCurrentModifiers(Current);
-		OneTimeCamera_InsertInWaitingList(Current);
+		OTCM_RemoveCurrentModifiers(Current);
+		OTCM_InsertInWaitingList(Current);
 		if (Current->Priority < CurrentPriority)
 		{
 			It.RemoveCurrent();
@@ -684,7 +684,7 @@ void APlayerCameraManagerACS::CalculateDitherEffect()
 	}
 }
 
-void APlayerCameraManagerACS::OneTimeCamera_AddToRemoveDelegate(const UOneTimeCameraMode* OneTimeCameraMode)
+void APlayerCameraManagerACS::OTCM_AddToRemoveDelegate(const UOneTimeCameraMode* OneTimeCameraMode)
 {
 	if (OneTimeCameraMode->EffectDuration > 0.0f)
 	{
@@ -696,7 +696,7 @@ void APlayerCameraManagerACS::OneTimeCamera_AddToRemoveDelegate(const UOneTimeCa
 	}
 }
 
-void APlayerCameraManagerACS::OneTimeCamera_InsertInWaitingList(const UOneTimeCameraMode* NewOTCM)
+void APlayerCameraManagerACS::OTCM_InsertInWaitingList(const UOneTimeCameraMode* NewOTCM)
 {
 	// puedo anadirla a la waitinglist
 	if (!OneTimeWaitingList.IsEmpty())
@@ -716,7 +716,7 @@ void APlayerCameraManagerACS::OneTimeCamera_InsertInWaitingList(const UOneTimeCa
 		if (NewPriority == WaiterPriority)
 		{
 			OneTimeWaitingList.Add(NewOTCM);
-			OneTimeCamera_AddToRemoveDelegate(NewOTCM);
+			OTCM_AddToRemoveDelegate(NewOTCM);
 			return;
 		}
 		if (NewPriority < WaiterPriority)
@@ -730,10 +730,10 @@ void APlayerCameraManagerACS::OneTimeCamera_InsertInWaitingList(const UOneTimeCa
 	}
 	// First entry or new entry base on priority
 	OneTimeWaitingList.Add(NewOTCM);
-	OneTimeCamera_AddToRemoveDelegate(NewOTCM);
+	OTCM_AddToRemoveDelegate(NewOTCM);
 }
 
-void APlayerCameraManagerACS::OneTimeCamera_ApplyTheOtherCamInList()
+void APlayerCameraManagerACS::OTCM_ApplyTheOtherCamInList()
 {
 	for (auto It = OneTimeCameraModesApplied.CreateIterator(); It; ++It)
 	{
