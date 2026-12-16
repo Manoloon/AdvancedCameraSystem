@@ -136,6 +136,10 @@ public:
 	UFUNCTION(BlueprintCallable)
 	void UpdateMinAndMaxYaw(const float NewYaw);
 	
+	// Set this to FALSE if you want to avoid micro manage priority inside
+	// the waiting list and only handle the one with the second best priority.
+	UPROPERTY(EditDefaultsOnly,Category = Settings)
+	bool bAllowSortingPriorities = true;
 	/// @cond INTERNAL
 	virtual void AssignViewTarget(AActor* NewTarget, FTViewTarget& VT,
 	                              FViewTargetTransitionParams TransitionParams) override;
@@ -158,7 +162,6 @@ private:
 	void InternalRemoveOneTimeCameraMode(const UOneTimeCameraMode* OneTimeCameraMode);
 	void UpdateCameraSettings(const FCameraConfig& NewCameraConfig);
 	
-	
 	void AddFOV(const float Value);
 	void SubFOV(const float Value);
 	void UpdateCameraFOV(float DeltaTime);
@@ -173,8 +176,10 @@ private:
 	void OTCM_RemoveCurrentModifiers(const UOneTimeCameraMode* OneTimeCameraMode);
 	bool OTCM_IsInTheWaitingList(const UOneTimeCameraMode* OneTimeCameraMode) const;
 	void OTCM_InsertInWaitingList(const UOneTimeCameraMode* NewOTCM);
+	void OTCM_InsertInWaitingListSorted(const UOneTimeCameraMode* NewOTCM);
 	void OTCM_ApplyTheOtherCamInList();
-	void OTCM_ApplyFromTheWatingList();
+	void OTCM_ApplyFromWatingList();
+	void OTCM_ApplyFromWaitingListSorted();
 	bool OTCM_MoveAllAppliedToWaitingList();
 	void OTCM_AddToRemoveDelegate(const UOneTimeCameraMode* OneTimeCameraMode);
 	UFUNCTION()

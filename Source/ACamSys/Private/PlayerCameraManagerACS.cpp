@@ -126,7 +126,14 @@ void APlayerCameraManagerACS::ApplyOneTimeCameraMode(const UOneTimeCameraMode* O
 
 	if (!OneTimeCameraModesApplied.IsEmpty())
 	{
-		OTCM_InsertInWaitingList(OneTimeCameraMode);
+		if (bAllowSortingPriorities)
+		{
+			OTCM_InsertInWaitingListSorted(OneTimeCameraMode);
+		}
+		else
+		{
+			OTCM_InsertInWaitingList(OneTimeCameraMode);
+		}
 	}
 }
 
@@ -174,7 +181,7 @@ void APlayerCameraManagerACS::SetSpringArmLength(const float NewLength) const
 	}
 	CurrentSpringArm->ChangeSpringArmLength(NewLength,
 	                                        CurrentPermanentCameraMode->CameraConfig.SpringArmSettings.
-	                                                                   LengthTransitionSpeed);
+	                                                                    LengthTransitionSpeed);
 }
 
 void APlayerCameraManagerACS::EnableSpringArmRotationLag(const float RotationLagSpeed) const
@@ -398,7 +405,14 @@ void APlayerCameraManagerACS::InternalRemoveOneTimeCameraMode(const UOneTimeCame
 		CurrentPriority = 0;
 		if (!OneTimeWaitingList.IsEmpty())
 		{
-			OTCM_ApplyFromTheWatingList();
+			if(bAllowSortingPriorities)
+			{
+				OTCM_ApplyFromWaitingListSorted();
+			}
+			else
+			{
+				OTCM_ApplyFromWatingList();
+			}
 		}
 	}
 	else
@@ -616,7 +630,7 @@ bool APlayerCameraManagerACS::OTCM_IsInTheWaitingList(const UOneTimeCameraMode* 
 	return Found;
 }
 
-void APlayerCameraManagerACS::OTCM_ApplyFromTheWatingList()
+void APlayerCameraManagerACS::OTCM_ApplyFromWatingList()
 {
 	int NewPriority = OneTimeWaitingList[0]->Priority;
 	if (CurrentPriority > NewPriority)
@@ -631,13 +645,46 @@ void APlayerCameraManagerACS::OTCM_ApplyFromTheWatingList()
 		if (ACSCvars::ACSDebug)
 		{
 			UE_LOG(LogACS, Warning, TEXT("TO APPly next OTCM %s, with priority : %d"), *CurrentOneTime->GetName(),
-			       CurrentOneTime->Priority);
+				   CurrentOneTime->Priority);
 		}
 		DebugCameraModeType(CurrentOneTime);
 #endif
 	}
 	CurrentPriority = NewPriority;
 	OneTimeWaitingList.Empty();
+}
+
+void APlayerCameraManagerACS::OTCM_ApplyFromWaitingListSorted()
+{
+	OneTimeWaitingList.Sort([&](const UOneTimeCameraMode& CamA, const UOneTimeCameraMode& CamB)
+	{
+		return CamA.Priority > CamB.Priority;
+	});
+	int NewPriority = OneTimeWaitingList[0]->Priority;
+	UE_LOG(LogACS, Warning, TEXT("New priority : %d"), NewPriority);
+	if (CurrentPriority > NewPriority)
+	{
+		return;
+	}
+	for (TArray<const UOneTimeCameraMode*>::TIterator It(OneTimeWaitingList); It; ++It)
+	{
+		auto CurrentOneTime = *It;
+		if (CurrentOneTime->Priority == NewPriority)
+		{
+			OneTimeCameraModesApplied.Add(CurrentOneTime->GetUniqueID(), CurrentOneTime);
+			Internal_ApplyOneTimeCameraMode(CurrentOneTime);
+#if !UE_BUILD_SHIPPING
+			if (ACSCvars::ACSDebug)
+			{
+				UE_LOG(LogACS, Warning, TEXT("TO APPly next OTCM %s, with priority : %d"), *CurrentOneTime->GetName(),
+					   CurrentOneTime->Priority);
+			}
+			DebugCameraModeType(CurrentOneTime);
+#endif
+			It.RemoveCurrent();
+		}
+		CurrentPriority = NewPriority;
+	}
 }
 
 // TODO : ver esto 
@@ -656,7 +703,14 @@ bool APlayerCameraManagerACS::OTCM_MoveAllAppliedToWaitingList()
 		}
 		// move applied to waiting list
 		OTCM_RemoveCurrentModifiers(Current);
-		OTCM_InsertInWaitingList(Current);
+		if (bAllowSortingPriorities)
+		{
+			OTCM_InsertInWaitingListSorted(Current);
+		}
+		else
+		{
+			OTCM_InsertInWaitingList(Current);
+		}
 		if (Current->Priority < CurrentPriority)
 		{
 			It.RemoveCurrent();
@@ -701,8 +755,6 @@ void APlayerCameraManagerACS::OTCM_InsertInWaitingList(const UOneTimeCameraMode*
 	// puedo anadirla a la waitinglist
 	if (!OneTimeWaitingList.IsEmpty())
 	{
-		const int NewPriority = NewOTCM->Priority;
-		const int WaiterPriority = OneTimeWaitingList[0]->Priority;
 		const bool bIsUnique = OneTimeWaitingList.ContainsByPredicate([&](const UOneTimeCameraMode* Item)
 		{
 			return Item && Item->GetUniqueID() != NewOTCM->GetUniqueID();
@@ -713,6 +765,8 @@ void APlayerCameraManagerACS::OTCM_InsertInWaitingList(const UOneTimeCameraMode*
 			       TEXT("CanInsertInWaitingList : One time camera mode IS already in the waitingList"));
 			return;
 		}
+		const int NewPriority = NewOTCM->Priority;
+		const int WaiterPriority = OneTimeWaitingList[0]->Priority;
 		if (NewPriority == WaiterPriority)
 		{
 			OneTimeWaitingList.Add(NewOTCM);
@@ -727,6 +781,30 @@ void APlayerCameraManagerACS::OTCM_InsertInWaitingList(const UOneTimeCameraMode*
 		{
 			OneTimeWaitingList.Empty();
 		}
+	}
+	// First entry or new entry base on priority
+	OneTimeWaitingList.Add(NewOTCM);
+	OTCM_AddToRemoveDelegate(NewOTCM);
+}
+
+void APlayerCameraManagerACS::OTCM_InsertInWaitingListSorted(const UOneTimeCameraMode* NewOTCM)
+{
+	// puedo anadirla a la waitinglist
+	if (!OneTimeWaitingList.IsEmpty())
+	{
+		const bool bIsUnique = OneTimeWaitingList.ContainsByPredicate([&](const UOneTimeCameraMode* Item)
+		{
+			return Item && Item->GetUniqueID() != NewOTCM->GetUniqueID();
+		});
+		if (!bIsUnique)
+		{
+			UE_LOG(LogACS, Warning,
+				   TEXT("CanInsertInWaitingList : One time camera mode IS already in the waitingList"));
+			return;
+		}
+		OneTimeWaitingList.Add(NewOTCM);
+		OTCM_AddToRemoveDelegate(NewOTCM);
+		return;
 	}
 	// First entry or new entry base on priority
 	OneTimeWaitingList.Add(NewOTCM);
