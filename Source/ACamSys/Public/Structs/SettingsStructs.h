@@ -81,7 +81,7 @@ struct FCameraFOVConfig
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = 20.0f, ClampMax = 70.0f))
 	float MinFOV = 40.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = 50.0f, ClampMax = 120.0f))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = 50.0f, ClampMax = 180.0f))
 	float MaxFOV = 90.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
