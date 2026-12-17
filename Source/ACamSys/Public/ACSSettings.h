@@ -7,7 +7,7 @@
 #include "ACSSettings.generated.h"
 
 /**
- * 
+ *  Settings
  */
 UCLASS(Config=Engine,DefaultConfig,meta=(DisplayName = "Advanced Camera System"))
 class ACAMSYS_API UACSSettings : public UDeveloperSettings
