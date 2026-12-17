@@ -126,14 +126,11 @@ void APlayerCameraManagerACS::ApplyOneTimeCameraMode(const UOneTimeCameraMode* O
 
 	if (!OneTimeCameraModesApplied.IsEmpty())
 	{
-		if (bAllowSortingPriorities)
-		{
+#if USE_SORTED_PRIORITY
 			OTCM_InsertInWaitingListSorted(OneTimeCameraMode);
-		}
-		else
-		{
+#else
 			OTCM_InsertInWaitingList(OneTimeCameraMode);
-		}
+#endif
 	}
 }
 
@@ -405,14 +402,11 @@ void APlayerCameraManagerACS::InternalRemoveOneTimeCameraMode(const UOneTimeCame
 		CurrentPriority = 0;
 		if (!OneTimeWaitingList.IsEmpty())
 		{
-			if(bAllowSortingPriorities)
-			{
-				OTCM_ApplyFromWaitingListSorted();
-			}
-			else
-			{
-				OTCM_ApplyFromWatingList();
-			}
+#if USE_SORTED_PRIORITY
+			OTCM_ApplyFromWaitingListSorted();
+#else
+			OTCM_ApplyFromWatingList();
+#endif
 		}
 	}
 	else
@@ -629,7 +623,7 @@ bool APlayerCameraManagerACS::OTCM_IsInTheWaitingList(const UOneTimeCameraMode* 
 	});
 	return Found;
 }
-
+#if !USE_SORTED_PRIORITY
 void APlayerCameraManagerACS::OTCM_ApplyFromWatingList()
 {
 	int NewPriority = OneTimeWaitingList[0]->Priority;
@@ -653,7 +647,8 @@ void APlayerCameraManagerACS::OTCM_ApplyFromWatingList()
 	CurrentPriority = NewPriority;
 	OneTimeWaitingList.Empty();
 }
-
+#endif
+#if USE_SORTED_PRIORITY
 void APlayerCameraManagerACS::OTCM_ApplyFromWaitingListSorted()
 {
 	OneTimeWaitingList.Sort([&](const UOneTimeCameraMode& CamA, const UOneTimeCameraMode& CamB)
@@ -686,6 +681,7 @@ void APlayerCameraManagerACS::OTCM_ApplyFromWaitingListSorted()
 		CurrentPriority = NewPriority;
 	}
 }
+#endif
 
 // TODO : ver esto 
 bool APlayerCameraManagerACS::OTCM_MoveAllAppliedToWaitingList()
@@ -703,14 +699,12 @@ bool APlayerCameraManagerACS::OTCM_MoveAllAppliedToWaitingList()
 		}
 		// move applied to waiting list
 		OTCM_RemoveCurrentModifiers(Current);
-		if (bAllowSortingPriorities)
-		{
-			OTCM_InsertInWaitingListSorted(Current);
-		}
-		else
-		{
-			OTCM_InsertInWaitingList(Current);
-		}
+#if USE_SORTED_PRIORITY
+		OTCM_InsertInWaitingListSorted(Current);
+#else
+		OTCM_InsertInWaitingList(Current);
+#endif
+
 		if (Current->Priority < CurrentPriority)
 		{
 			It.RemoveCurrent();
@@ -749,7 +743,7 @@ void APlayerCameraManagerACS::OTCM_AddToRemoveDelegate(const UOneTimeCameraMode*
 		GetWorldTimerManager().SetTimer(TimerHandle, RemoveDelegate, OneTimeCameraMode->EffectDuration, false);
 	}
 }
-
+#if !USE_SORTED_PRIORITY
 void APlayerCameraManagerACS::OTCM_InsertInWaitingList(const UOneTimeCameraMode* NewOTCM)
 {
 	// puedo anadirla a la waitinglist
@@ -786,7 +780,9 @@ void APlayerCameraManagerACS::OTCM_InsertInWaitingList(const UOneTimeCameraMode*
 	OneTimeWaitingList.Add(NewOTCM);
 	OTCM_AddToRemoveDelegate(NewOTCM);
 }
+#endif
 
+#if USE_SORTED_PRIORITY
 void APlayerCameraManagerACS::OTCM_InsertInWaitingListSorted(const UOneTimeCameraMode* NewOTCM)
 {
 	// puedo anadirla a la waitinglist
@@ -810,6 +806,7 @@ void APlayerCameraManagerACS::OTCM_InsertInWaitingListSorted(const UOneTimeCamer
 	OneTimeWaitingList.Add(NewOTCM);
 	OTCM_AddToRemoveDelegate(NewOTCM);
 }
+#endif
 
 void APlayerCameraManagerACS::OTCM_ApplyTheOtherCamInList()
 {
